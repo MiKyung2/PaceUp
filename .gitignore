@@ -1,0 +1,25 @@
+# Built application files / APKs
+*.apk
+*.aab
+*.ap_
+*.dex
+
+# IntelliJ / Android Studio
+*.iml
+.idea/
+/captures
+
+# Gradle
+.gradle/
+build/
+local.properties
+
+# Native
+.externalNativeBuild
+.cxx
+
+# Kotlin
+.kotlin/
+
+# OS
+.DS_Store
