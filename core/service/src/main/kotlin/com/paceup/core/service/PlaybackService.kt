@@ -190,7 +190,12 @@ class PlaybackService : Service() {
             "종료",
             servicePendingIntent(ACTION_TRAIN_STOP),
         )
-        return baseNotificationBuilder(training.trainingName.ifBlank { "트레이닝" }, text, isOngoing = running)
+        return baseNotificationBuilder(
+            title = training.trainingName.ifBlank { "트레이닝" },
+            text = text,
+            isOngoing = running,
+            openRunner = true,
+        )
             .addAction(pauseResume)
             .addAction(skip)
             .addAction(stop)
@@ -226,6 +231,7 @@ class PlaybackService : Service() {
             title = "Metronome",
             text = "${metronome.spm} spm${if (playing) "" else " · paused"}",
             isOngoing = playing,
+            openRunner = false,
         )
             .addAction(toggle)
             .addAction(stop)
@@ -237,12 +243,17 @@ class PlaybackService : Service() {
             .build()
     }
 
-    private fun baseNotificationBuilder(title: String, text: String, isOngoing: Boolean) =
+    private fun baseNotificationBuilder(
+        title: String,
+        text: String,
+        isOngoing: Boolean,
+        openRunner: Boolean,
+    ) =
         NotificationCompat.Builder(this, CHANNEL_ID)
             .setContentTitle(title)
             .setContentText(text)
             .setSmallIcon(android.R.drawable.ic_media_play)
-            .setContentIntent(contentPendingIntent())
+            .setContentIntent(contentPendingIntent(openRunner))
             .setOngoing(isOngoing)
             .setOnlyAlertOnce(true)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
@@ -268,9 +279,14 @@ class PlaybackService : Service() {
         return PendingIntent.getService(this, action.hashCode(), intent, PENDING_INTENT_FLAGS)
     }
 
-    private fun contentPendingIntent(): PendingIntent? {
+    private fun contentPendingIntent(openRunner: Boolean): PendingIntent? {
         val launch = packageManager.getLaunchIntentForPackage(packageName) ?: return null
-        return PendingIntent.getActivity(this, 0, launch, PENDING_INTENT_FLAGS)
+        // 살아있는 인스턴스를 재사용해 onNewIntent 로 신호가 전달되도록 한다.
+        launch.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        if (openRunner) launch.putExtra(EXTRA_OPEN_RUNNER, true)
+        // PendingIntent 동일성은 extra 를 구분하지 않으므로 요청 코드로 두 변형을 분리한다.
+        val requestCode = if (openRunner) 1 else 0
+        return PendingIntent.getActivity(this, requestCode, launch, PENDING_INTENT_FLAGS)
     }
 
     private fun createNotificationChannel() {
@@ -314,6 +330,12 @@ class PlaybackService : Service() {
         const val ACTION_TRAIN_PAUSE_RESUME = "com.paceup.action.TRAIN_PAUSE_RESUME"
         const val ACTION_TRAIN_SKIP = "com.paceup.action.TRAIN_SKIP"
         const val ACTION_TRAIN_STOP = "com.paceup.action.TRAIN_STOP"
+
+        /**
+         * 트레이닝 알림 탭 시 시작 화면(달력)이 아니라 진행 중 러너로 복귀시키기 위한 신호.
+         * 콘텐츠 인텐트에 실어 보내면 MainActivity 가 onCreate/onNewIntent 에서 읽어 navigate 한다.
+         */
+        const val EXTRA_OPEN_RUNNER = "com.paceup.extra.OPEN_RUNNER"
 
         private val PENDING_INTENT_FLAGS =
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT

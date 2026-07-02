@@ -66,6 +66,14 @@ private fun builderRoute(trainingId: String?): String =
 private fun runnerRoute(trainingId: String, planDate: String = ""): String =
     "$RunnerRoute?$BUILDER_ARG_TRAINING_ID=$trainingId&$RUNNER_ARG_PLAN_DATE=$planDate"
 
+/**
+ * 진행 중 트레이닝의 러너로 복귀한다(빈 인자 → 러너가 엔진의 활성 세션을 그대로 표시).
+ * 미니 바·알림 탭(MainActivity) 등 외부 진입점이 공유하는 단일 복귀 경로.
+ */
+fun NavHostController.navigateToActiveRunner() {
+    navigate(runnerRoute("", "")) { launchSingleTop = true }
+}
+
 /** 하단 탭바에 노출되는 최상위 목적지(라벨/글리프). */
 private data class TopLevelDestination(val route: String, val label: String, val glyph: String)
 
@@ -102,9 +110,7 @@ fun PaceUpNavHost(
                 if (trainingState.isActive && baseRoute != RunnerRoute) {
                     MiniRunnerBar(
                         state = trainingState,
-                        onReturn = {
-                            navController.navigate(runnerRoute("", "")) { launchSingleTop = true }
-                        },
+                        onReturn = { navController.navigateToActiveRunner() },
                         onPauseResume = onMiniPauseResume,
                         onSkip = onMiniSkip,
                     )

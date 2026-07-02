@@ -32,6 +32,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
+import androidx.navigation.compose.rememberNavController
 import com.paceup.core.designsystem.theme.PaceUpTheme
 import com.paceup.core.model.formatClock
 import com.paceup.core.model.formatPace
@@ -41,6 +42,7 @@ import com.paceup.core.service.RunStatus
 import com.paceup.core.service.TrainingEngine
 import com.paceup.core.service.TrainingRunState
 import com.paceup.navigation.PaceUpNavHost
+import com.paceup.navigation.navigateToActiveRunner
 import com.paceup.onboarding.BatteryOptimizationOnboarding
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
@@ -57,17 +59,31 @@ class MainActivity : ComponentActivity() {
     /** PiP(작은 화면) 진입 여부. Compose UI를 컴팩트 표시로 전환하는 데 쓴다. */
     private val inPipMode = mutableStateOf(false)
 
+    /** 알림 탭 등 외부 진입점의 "러너로 복귀" 신호. 값이 바뀔 때마다 Compose가 navigate 한다. */
+    private val openRunnerSignal = mutableStateOf(0)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        handleNavIntent(intent)
         setContent {
             PaceUpTheme {
+                // PiP 토글 시에도 백스택이 보존되도록, navController 를 if 밖(항상 컴포즈되는 위치)에서 생성한다.
+                val navController = rememberNavController()
                 val inPip by inPipMode
                 val runState by trainingEngine.state.collectAsState()
                 val metronomeState by metronomeEngine.state.collectAsState()
+                val runnerSignal by openRunnerSignal
 
                 // PiP 액션(재생↔일시정지 라벨/아이콘)을 현재 상태에 맞춰 갱신.
                 LaunchedEffect(runState.status, inPip) {
                     if (inPip) updatePipParams(runState)
+                }
+
+                // 알림 탭 등으로 들어온 복귀 신호 소비: 진행 중일 때만 러너로 이동.
+                LaunchedEffect(runnerSignal) {
+                    if (runnerSignal > 0 && runState.isActive) {
+                        navController.navigateToActiveRunner()
+                    }
                 }
 
                 if (inPip) {
@@ -92,6 +108,7 @@ class MainActivity : ComponentActivity() {
                             metronomePlaying = metronomeState.isPlaying,
                             onMiniPauseResume = { PlaybackService.pauseResumeTraining(applicationContext) },
                             onMiniSkip = { PlaybackService.skipTraining(applicationContext) },
+                            navController = navController,
                         )
                     }
 
@@ -99,6 +116,20 @@ class MainActivity : ComponentActivity() {
                     BatteryOptimizationOnboarding()
                 }
             }
+        }
+    }
+
+    /** 살아있는 인스턴스로 알림이 다시 도착하면(singleTop) 여기로 들어온다. */
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleNavIntent(intent)
+    }
+
+    /** 콘텐츠 인텐트의 러너 복귀 신호를 Compose가 소비할 상태로 옮긴다. */
+    private fun handleNavIntent(intent: Intent?) {
+        if (intent?.getBooleanExtra(PlaybackService.EXTRA_OPEN_RUNNER, false) == true) {
+            openRunnerSignal.value += 1
         }
     }
 
