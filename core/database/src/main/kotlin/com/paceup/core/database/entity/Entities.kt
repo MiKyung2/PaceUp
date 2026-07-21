@@ -31,6 +31,45 @@ data class TrainingEntity(
     val updatedAt: Long,
 )
 
+@Entity(tableName = "training_bundle")
+data class TrainingBundleEntity(
+    @PrimaryKey val id: String,
+    val name: String,
+    val createdAt: Long,
+    val updatedAt: Long,
+)
+
+@Entity(
+    tableName = "training_bundle_item",
+    primaryKeys = ["bundleId", "trainingId"],
+    foreignKeys = [
+        ForeignKey(
+            entity = TrainingBundleEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["bundleId"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+    ],
+    indices = [Index("bundleId"), Index("trainingId")],
+)
+data class TrainingBundleItemEntity(
+    val bundleId: String,
+    val trainingId: String,
+    val position: Int,
+)
+
+@Entity(tableName = "training_run_history")
+data class TrainingRunHistoryEntity(
+    @PrimaryKey val id: String,
+    val trainingId: String,
+    val trainingName: String,
+    val completedAt: Long,
+    val totalSec: Int,
+    val elapsedSec: Int,
+    val completedPercent: Int,
+    val skippedSegmentNumbers: String,
+)
+
 @Entity(
     tableName = "block",
     foreignKeys = [

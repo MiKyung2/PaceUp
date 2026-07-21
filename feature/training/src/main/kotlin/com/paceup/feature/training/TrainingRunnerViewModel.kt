@@ -30,6 +30,7 @@ const val RUNNER_ARG_PLAN_DATE = "planDate"
 
 /** 시작 전(준비) 화면용. 엔진이 IDLE 일 때 표시한다. */
 data class RunnerSetup(
+    val trainingId: String = "",
     val name: String = "",
     val segments: List<RunSegment> = emptyList(),
     val totalSec: Int = 0,
@@ -76,6 +77,7 @@ class TrainingRunnerViewModel @Inject constructor(
             val palette = paletteRepository.getPalette()
             val segments = buildSegments(training, palette)
             _setup.value = RunnerSetup(
+                trainingId = training.id,
                 name = training.name,
                 segments = segments,
                 totalSec = segments.sumOf { it.durationSec },
@@ -92,6 +94,7 @@ class TrainingRunnerViewModel @Inject constructor(
             segments = s.segments,
             countdownSec = preferencesRepository.preferences.value.countdownSec,
             planDate = planDate,
+            trainingId = s.trainingId,
         )
         PlaybackService.showTraining(context)
     }

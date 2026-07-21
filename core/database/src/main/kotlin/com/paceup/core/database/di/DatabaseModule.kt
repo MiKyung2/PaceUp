@@ -3,6 +3,7 @@ package com.paceup.core.database.di
 import android.content.Context
 import androidx.room.Room
 import com.paceup.core.database.MIGRATION_1_2
+import com.paceup.core.database.MIGRATION_2_3
 import com.paceup.core.database.PaceUpDatabase
 import com.paceup.core.database.PaletteDao
 import com.paceup.core.database.PlanDao
@@ -21,7 +22,7 @@ object DatabaseModule {
     @Singleton
     fun provideDatabase(@ApplicationContext context: Context): PaceUpDatabase =
         Room.databaseBuilder(context, PaceUpDatabase::class.java, "paceup.db")
-            .addMigrations(MIGRATION_1_2)
+            .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
             .build()
 
     @Provides

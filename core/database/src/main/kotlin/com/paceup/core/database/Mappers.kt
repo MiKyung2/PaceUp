@@ -5,6 +5,7 @@ import com.paceup.core.database.entity.BlockWithSegments
 import com.paceup.core.database.entity.PaceColorEntity
 import com.paceup.core.database.entity.PlanDayEntity
 import com.paceup.core.database.entity.SegmentEntity
+import com.paceup.core.database.entity.TrainingRunHistoryEntity
 import com.paceup.core.database.entity.TrainingWithBlocks
 import com.paceup.core.model.Block
 import com.paceup.core.model.PaceColor
@@ -12,6 +13,7 @@ import com.paceup.core.model.PlanDay
 import com.paceup.core.model.PlanStatus
 import com.paceup.core.model.Segment
 import com.paceup.core.model.Training
+import com.paceup.core.model.TrainingRunHistory
 
 internal fun PaceColorEntity.toDomain(): PaceColor =
     PaceColor(id = id, colorArgb = colorArgb, paceSecPerKm = paceSecPerKm, label = label)
@@ -67,4 +69,18 @@ internal fun PlanDay.toEntity(): PlanDayEntity =
         completedPercent = completedPercent,
         actualSec = actualSec,
         completedAt = completedAt,
+    )
+
+internal fun TrainingRunHistoryEntity.toDomain(): TrainingRunHistory =
+    TrainingRunHistory(
+        id = id,
+        trainingId = trainingId,
+        trainingName = trainingName,
+        completedAt = completedAt,
+        totalSec = totalSec,
+        elapsedSec = elapsedSec,
+        completedPercent = completedPercent,
+        skippedSegmentNumbers = skippedSegmentNumbers
+            .split(",")
+            .mapNotNull { it.toIntOrNull() },
     )

@@ -66,6 +66,7 @@ class PlanImportRepository @Inject constructor(
         val nameToId = trainingRepository.getAllOnce()
             .associate { it.name to it.id }
             .toMutableMap()
+        val importTrainingIds = mutableListOf<String>()
 
         for (row in rows) {
             val trainingId = nameToId[row.trainingName] ?: run {
@@ -75,7 +76,16 @@ class PlanImportRepository @Inject constructor(
                 nameToId[row.trainingName] = id
                 id
             }
+            importTrainingIds += trainingId
             planRepository.assign(row.date, trainingId)
+        }
+        if (importTrainingIds.isNotEmpty()) {
+            val firstDate = rows.minOf { it.date }
+            val lastDate = rows.maxOf { it.date }
+            trainingRepository.saveBundle(
+                name = "가져온 트레이닝 $firstDate~$lastDate",
+                trainingIds = importTrainingIds,
+            )
         }
     }
 }

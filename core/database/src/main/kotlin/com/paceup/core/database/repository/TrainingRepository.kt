@@ -5,13 +5,19 @@ import com.paceup.core.database.TrainingDao
 import com.paceup.core.database.entity.BlockEntity
 import com.paceup.core.database.entity.BlockKind
 import com.paceup.core.database.entity.SegmentEntity
+import com.paceup.core.database.entity.TrainingBundleEntity
+import com.paceup.core.database.entity.TrainingBundleItemEntity
 import com.paceup.core.database.entity.TrainingEntity
+import com.paceup.core.database.entity.TrainingRunHistoryEntity
 import com.paceup.core.database.toDomain
 import com.paceup.core.model.Block
 import com.paceup.core.model.Segment
 import com.paceup.core.model.Training
+import com.paceup.core.model.TrainingBundle
+import com.paceup.core.model.TrainingRunHistory
 import com.paceup.core.model.withPaceSnapshots
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import java.util.UUID
 import javax.inject.Inject
@@ -24,6 +30,28 @@ class TrainingRepository @Inject constructor(
 ) {
     fun observeLibrary(): Flow<List<Training>> =
         trainingDao.observeAll().map { rows -> rows.map { it.toDomain() } }
+
+    fun observeBundles(): Flow<List<TrainingBundle>> =
+        combine(
+            trainingDao.observeBundles(),
+            trainingDao.observeBundleItems(),
+            observeLibrary(),
+        ) { bundles, items, trainings ->
+            val trainingById = trainings.associateBy { it.id }
+            val itemsByBundle = items.groupBy { it.bundleId }
+            bundles.map { bundle ->
+                TrainingBundle(
+                    id = bundle.id,
+                    name = bundle.name,
+                    trainings = itemsByBundle[bundle.id].orEmpty()
+                        .sortedBy { it.position }
+                        .mapNotNull { trainingById[it.trainingId] },
+                )
+            }
+        }
+
+    fun observeRunHistory(): Flow<List<TrainingRunHistory>> =
+        trainingDao.observeRunHistory().map { rows -> rows.map { it.toDomain() } }
 
     suspend fun load(id: String): Training? = trainingDao.getById(id)?.toDomain()
 
@@ -56,7 +84,50 @@ class TrainingRepository @Inject constructor(
         return copy.id
     }
 
-    suspend fun delete(id: String) = trainingDao.deleteById(id)
+    suspend fun delete(id: String) = trainingDao.deleteTrainingAndRefs(id)
+
+    suspend fun deleteSelected(ids: Set<String>) {
+        if (ids.isNotEmpty()) trainingDao.deleteTrainingsAndRefs(ids.toList())
+    }
+
+    suspend fun deleteAllTrainings() = trainingDao.deleteAllTrainingsAndRefs()
+
+    suspend fun saveBundle(name: String, trainingIds: List<String>): String {
+        val id = UUID.randomUUID().toString()
+        val now = System.currentTimeMillis()
+        trainingDao.replaceBundle(
+            TrainingBundleEntity(id = id, name = name, createdAt = now, updatedAt = now),
+            trainingIds.distinct().mapIndexed { index, trainingId ->
+                TrainingBundleItemEntity(bundleId = id, trainingId = trainingId, position = index)
+            },
+        )
+        return id
+    }
+
+    suspend fun deleteBundle(id: String) = trainingDao.deleteBundleById(id)
+
+    suspend fun recordRunHistory(
+        trainingId: String,
+        trainingName: String,
+        totalSec: Int,
+        elapsedSec: Int,
+        skippedSegmentNumbers: List<Int>,
+        completedAt: Long = System.currentTimeMillis(),
+    ) {
+        val percent = if (totalSec > 0) elapsedSec * 100 / totalSec else 0
+        trainingDao.insertRunHistory(
+            TrainingRunHistoryEntity(
+                id = UUID.randomUUID().toString(),
+                trainingId = trainingId,
+                trainingName = trainingName,
+                completedAt = completedAt,
+                totalSec = totalSec,
+                elapsedSec = elapsedSec,
+                completedPercent = percent.coerceIn(0, 100),
+                skippedSegmentNumbers = skippedSegmentNumbers.joinToString(","),
+            ),
+        )
+    }
 
     private suspend fun persist(training: Training) {
         val now = System.currentTimeMillis()

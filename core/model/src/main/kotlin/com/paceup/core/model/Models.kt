@@ -36,3 +36,20 @@ data class Training(
             }
         }
 }
+
+data class TrainingBundle(
+    val id: String,
+    val name: String,
+    val trainings: List<Training>,
+)
+
+data class TrainingRunHistory(
+    val id: String,
+    val trainingId: String,
+    val trainingName: String,
+    val completedAt: Long,
+    val totalSec: Int,
+    val elapsedSec: Int,
+    val completedPercent: Int,
+    val skippedSegmentNumbers: List<Int>,
+)

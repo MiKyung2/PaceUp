@@ -1,10 +1,12 @@
 package com.paceup
 
 import android.app.Application
+import android.util.Log
 import com.paceup.core.audio.SoundEngine
 import com.paceup.core.audio.SoundType
 import com.paceup.core.database.repository.PaletteRepository
 import com.paceup.core.database.repository.PlanRepository
+import com.paceup.core.database.repository.TrainingRepository
 import com.paceup.core.database.settings.UserPreferencesRepository
 import com.paceup.core.model.PlanStatus
 import com.paceup.core.service.RunStatus
@@ -36,6 +38,9 @@ class PaceUpApplication : Application() {
 
     @Inject
     lateinit var planRepository: PlanRepository
+
+    @Inject
+    lateinit var trainingRepository: TrainingRepository
 
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -73,18 +78,34 @@ class PaceUpApplication : Application() {
                 it == RunStatus.COUNTDOWN || it == RunStatus.RUNNING || it == RunStatus.PAUSED
             }
             when {
-                st.status == RunStatus.FINISHED && prev.status != RunStatus.FINISHED &&
-                    st.planDate.isNotBlank() -> {
-                    planRepository.recordCompletion(
-                        date = st.planDate,
-                        status = PlanStatus.DONE,
-                        completedPercent = 100,
-                        actualSec = st.totalSec,
-                        completedAt = System.currentTimeMillis(),
-                    )
+                st.status == RunStatus.FINISHED && prev.status != RunStatus.FINISHED -> {
+                    // 마지막 구간까지 진행했어도 스킵으로 건너뛴 시간은 수행으로 치지 않는다.
+                    // 스킵이 있으면 100% 완주(DONE)가 아니라 부분(PARTIAL)로 기록해
+                    // "성공률 100% + N구간 스킵" 모순을 없앤다.
+                    val performed = st.performedSec
+                    val percent = if (st.totalSec > 0) performed * 100 / st.totalSec else 0
+                    if (st.planDate.isNotBlank()) {
+                        runCatching {
+                            planRepository.recordCompletion(
+                                date = st.planDate,
+                                status = if (percent >= 100) PlanStatus.DONE else PlanStatus.PARTIAL,
+                                completedPercent = percent,
+                                actualSec = performed,
+                                completedAt = System.currentTimeMillis(),
+                            )
+                        }.onFailure { Log.e(TAG, "완주 기록 실패(date=${st.planDate})", it) }
+                    }
+                    runCatching {
+                        trainingRepository.recordRunHistory(
+                            trainingId = st.trainingId,
+                            trainingName = st.trainingName,
+                            totalSec = st.totalSec,
+                            elapsedSec = performed,
+                            skippedSegmentNumbers = st.skippedSegmentNumbers,
+                        )
+                    }.onFailure { Log.e(TAG, "실행 이력 기록 실패", it) }
                 }
-                wasActive && st.status == RunStatus.IDLE &&
-                    prev.planDate.isNotBlank() && prev.elapsedTotalSec > 0 -> {
+                wasActive && st.status == RunStatus.IDLE && prev.elapsedTotalSec > 0 -> {
                     recordPartial(prev)
                 }
             }
@@ -93,13 +114,31 @@ class PaceUpApplication : Application() {
     }
 
     private suspend fun recordPartial(state: TrainingRunState) {
-        val percent = if (state.totalSec > 0) state.elapsedTotalSec * 100 / state.totalSec else 0
-        planRepository.recordCompletion(
-            date = state.planDate,
-            status = PlanStatus.PARTIAL,
-            completedPercent = percent,
-            actualSec = state.elapsedTotalSec,
-            completedAt = System.currentTimeMillis(),
-        )
+        val performed = state.performedSec
+        val percent = if (state.totalSec > 0) performed * 100 / state.totalSec else 0
+        if (state.planDate.isNotBlank()) {
+            runCatching {
+                planRepository.recordCompletion(
+                    date = state.planDate,
+                    status = PlanStatus.PARTIAL,
+                    completedPercent = percent,
+                    actualSec = performed,
+                    completedAt = System.currentTimeMillis(),
+                )
+            }.onFailure { Log.e(TAG, "부분 완료 기록 실패(date=${state.planDate})", it) }
+        }
+        runCatching {
+            trainingRepository.recordRunHistory(
+                trainingId = state.trainingId,
+                trainingName = state.trainingName,
+                totalSec = state.totalSec,
+                elapsedSec = performed,
+                skippedSegmentNumbers = state.skippedSegmentNumbers,
+            )
+        }.onFailure { Log.e(TAG, "실행 이력 기록 실패", it) }
+    }
+
+    private companion object {
+        const val TAG = "PaceUpApplication"
     }
 }
