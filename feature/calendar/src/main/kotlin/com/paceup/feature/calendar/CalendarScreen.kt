@@ -11,8 +11,11 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -310,8 +313,11 @@ private fun AssignDialog(
             if (trainings.isEmpty()) {
                 Text("저장된 트레이닝이 없습니다. 먼저 만들어 주세요.")
             } else {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    trainings.forEach { training ->
+                LazyColumn(
+                    modifier = Modifier.heightIn(max = 420.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    items(trainings, key = { it.id }) { training ->
                         Text(
                             text = training.name,
                             modifier = Modifier

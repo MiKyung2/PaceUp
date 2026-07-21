@@ -6,7 +6,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -186,15 +189,20 @@ private fun WeekdayPickerDialog(
         onDismissRequest = onDismiss,
         title = { Text("$label 배정") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(
-                    text = "쉼(배정 안 함)",
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { onRest() }
-                        .padding(vertical = 10.dp),
-                )
-                trainings.forEach { training ->
+            LazyColumn(
+                modifier = Modifier.heightIn(max = 420.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                item {
+                    Text(
+                        text = "쉼(배정 안 함)",
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onRest() }
+                            .padding(vertical = 10.dp),
+                    )
+                }
+                items(trainings, key = { it.id }) { training ->
                     Text(
                         text = training.name,
                         modifier = Modifier
