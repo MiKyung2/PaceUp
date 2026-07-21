@@ -19,6 +19,7 @@ fun formatPace(secPerKm: Int?): String =
 
 /**
  * `m:ss` / `mm:ss` 문자열을 초로 파싱한다. 형식이 잘못되면 null.
+ * 초가 60 이상이어도 분으로 올림해 받는다(예: 5:60 → 6:00).
  * 구간 시간 입력과 팔레트 페이스 입력에 공용으로 쓴다.
  */
 fun parseMmSs(text: String): Int? {
@@ -26,6 +27,6 @@ fun parseMmSs(text: String): Int? {
     if (parts.size != 2) return null
     val minutes = parts[0].toIntOrNull() ?: return null
     val seconds = parts[1].toIntOrNull() ?: return null
-    if (minutes < 0 || seconds < 0 || seconds >= 60) return null
+    if (minutes < 0 || seconds < 0) return null
     return minutes * 60 + seconds
 }

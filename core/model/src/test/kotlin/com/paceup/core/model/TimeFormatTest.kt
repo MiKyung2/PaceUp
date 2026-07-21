@@ -22,8 +22,8 @@ class TimeFormatTest {
     fun parseMmSs_roundTripsAndRejectsBadInput() {
         assertEquals(330, parseMmSs("5:30"))
         assertEquals(90, parseMmSs("1:30"))
+        assertEquals(360, parseMmSs("5:60"))
         assertNull(parseMmSs("5"))
-        assertNull(parseMmSs("5:90"))
         assertNull(parseMmSs("abc"))
     }
 }
