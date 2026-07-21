@@ -216,7 +216,11 @@ private fun PipRunnerContent(state: TrainingRunState) {
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text(
-                text = current?.label ?: "트레이닝",
+                text = if (state.segments.isNotEmpty()) {
+                    "${state.currentIndex + 1}/${state.segments.size} · ${current?.label ?: "트레이닝"}"
+                } else {
+                    current?.label ?: "트레이닝"
+                },
                 color = Color.White,
                 fontSize = 14.sp,
                 fontWeight = FontWeight.Bold,

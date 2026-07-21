@@ -14,4 +14,6 @@ dependencies {
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.media)
     implementation(libs.kotlinx.coroutines.android)
+
+    testImplementation(libs.junit)
 }

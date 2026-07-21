@@ -18,6 +18,7 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -75,6 +76,10 @@ fun TrainingRunnerScreen(
         run.status == RunStatus.FINISHED -> FinishedContent(
             name = run.trainingName,
             totalSec = run.totalSec,
+            // 스킵으로 건너뛴 시간을 뺀 실제 수행 시간(성공률과 스킵 표기가 어긋나지 않게).
+            elapsedSec = run.performedSec,
+            segmentCount = run.segments.size,
+            skippedSegmentNumbers = run.skippedSegmentNumbers,
             onDone = {
                 viewModel.stop()
                 onBack()
@@ -194,7 +199,7 @@ private fun RunningContent(
         ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
                 Text(
-                    text = current?.label ?: "구간",
+                    text = "${run.currentIndex + 1}/${run.segments.size} · ${current?.label ?: "구간"}",
                     color = Color.White,
                     fontSize = 22.sp,
                     fontWeight = FontWeight.Bold,
@@ -293,7 +298,20 @@ private fun RunningContent(
 }
 
 @Composable
-private fun FinishedContent(name: String, totalSec: Int, onDone: () -> Unit) {
+private fun FinishedContent(
+    name: String,
+    totalSec: Int,
+    elapsedSec: Int,
+    segmentCount: Int,
+    skippedSegmentNumbers: List<Int>,
+    onDone: () -> Unit,
+) {
+    val completedPercent = if (totalSec > 0) elapsedSec * 100 / totalSec else 0
+    val skippedText = if (skippedSegmentNumbers.isEmpty()) {
+        "없음"
+    } else {
+        skippedSegmentNumbers.joinToString(", ") { "${it}번" }
+    }
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -302,8 +320,28 @@ private fun FinishedContent(name: String, totalSec: Int, onDone: () -> Unit) {
         verticalArrangement = Arrangement.spacedBy(20.dp, Alignment.CenterVertically),
     ) {
         Text("완료", fontSize = 36.sp, fontWeight = FontWeight.Bold)
-        Text("$name · 총 ${formatClock(totalSec)}")
+        Text(name, fontWeight = FontWeight.Bold)
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            ResultRow("성공률", "$completedPercent%")
+            HorizontalDivider()
+            ResultRow("진행 시간", "${formatClock(elapsedSec)} / ${formatClock(totalSec)}")
+            HorizontalDivider()
+            ResultRow("구간", "${segmentCount - skippedSegmentNumbers.size}/${segmentCount}개 완료")
+            HorizontalDivider()
+            ResultRow("스킵", skippedText)
+        }
         Button(onClick = onDone) { Text("확인") }
+    }
+}
+
+@Composable
+private fun ResultRow(label: String, value: String) {
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        Text(label, style = MaterialTheme.typography.bodyMedium)
+        Text(value, fontWeight = FontWeight.Bold)
     }
 }
 

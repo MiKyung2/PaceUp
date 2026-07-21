@@ -32,6 +32,7 @@ enum class RunStatus { IDLE, COUNTDOWN, RUNNING, PAUSED, FINISHED }
 data class TrainingRunState(
     val status: RunStatus = RunStatus.IDLE,
     val trainingName: String = "",
+    val trainingId: String = "",
     val segments: List<RunSegment> = emptyList(),
     val currentIndex: Int = 0,
     val remainingInSegmentSec: Int = 0,
@@ -40,9 +41,20 @@ data class TrainingRunState(
     val countdownRemainingSec: Int = 0,
     /** 캘린더에서 실행한 경우 그 날짜(ISO). 비어 있으면 라이브러리 연습 실행(완주 기록 안 함). */
     val planDate: String = "",
+    val skippedSegmentNumbers: List<Int> = emptyList(),
+    /** 스킵으로 건너뛴 총 시간(초). elapsedTotalSec 에는 포함되므로 완주율 계산 시 빼야 한다. */
+    val skippedSec: Int = 0,
 ) {
     val isActive: Boolean
         get() = status == RunStatus.COUNTDOWN || status == RunStatus.RUNNING || status == RunStatus.PAUSED
+
+    /**
+     * 실제로 수행한 시간(초). 스킵으로 건너뛴 구간 시간은 제외한다.
+     * 완주율·실소요시간 기록의 기준값 — 마지막 구간을 스킵해 [finish] 되어도
+     * 100%로 보고되지 않도록 한다.
+     */
+    val performedSec: Int
+        get() = (elapsedTotalSec - skippedSec).coerceIn(0, totalSec)
 
     val currentSegment: RunSegment?
         get() = segments.getOrNull(currentIndex)
@@ -87,13 +99,20 @@ class TrainingEngine @Inject constructor(
      * 새 트레이닝을 카운트다운부터 시작한다. [countdownSec]==0 이면 즉시 실행.
      * [planDate]가 비어 있지 않으면 캘린더 실행으로 보고 완주 기록 대상이 된다(기록은 앱 스코프에서).
      */
-    fun start(name: String, segments: List<RunSegment>, countdownSec: Int, planDate: String = "") {
+    fun start(
+        name: String,
+        segments: List<RunSegment>,
+        countdownSec: Int,
+        planDate: String = "",
+        trainingId: String = "",
+    ) {
         if (segments.isEmpty()) return
         audioFocusManager.requestFocus()
         val total = segments.sumOf { it.durationSec }
         _state.value = TrainingRunState(
             status = if (countdownSec > 0) RunStatus.COUNTDOWN else RunStatus.RUNNING,
             trainingName = name,
+            trainingId = trainingId,
             segments = segments,
             currentIndex = 0,
             remainingInSegmentSec = segments.first().durationSec,
@@ -135,15 +154,30 @@ class TrainingEngine @Inject constructor(
     fun skip() {
         val s = _state.value
         if (!s.isActive) return
+        val skippedNumber = s.currentIndex + 1
         val boundary = (s.elapsedTotalSec + s.remainingInSegmentSec).coerceAtMost(s.totalSec)
+        // 건너뛴 시간(현재 구간의 남은 시간)만큼 수행 시간에서 제외한다.
+        val jumped = boundary - s.elapsedTotalSec
         if (boundary >= s.totalSec) {
+            _state.update {
+                it.copy(
+                    skippedSegmentNumbers = (it.skippedSegmentNumbers + skippedNumber).distinct(),
+                    skippedSec = it.skippedSec + jumped,
+                )
+            }
             finish()
             return
         }
         val (index, remaining) = locate(boundary)
         soundEngine.play(SoundType.PACE_CUE)
         _state.update {
-            it.copy(elapsedTotalSec = boundary, currentIndex = index, remainingInSegmentSec = remaining)
+            it.copy(
+                elapsedTotalSec = boundary,
+                currentIndex = index,
+                remainingInSegmentSec = remaining,
+                skippedSegmentNumbers = (it.skippedSegmentNumbers + skippedNumber).distinct(),
+                skippedSec = it.skippedSec + jumped,
+            )
         }
     }
 
