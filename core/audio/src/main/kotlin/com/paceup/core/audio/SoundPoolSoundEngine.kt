@@ -3,6 +3,7 @@ package com.paceup.core.audio
 import android.content.Context
 import android.media.AudioAttributes
 import android.media.SoundPool
+import android.util.Log
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
@@ -50,9 +51,18 @@ class SoundPoolSoundEngine @Inject constructor(
             }
         }
         val cacheDir = context.cacheDir
+        // WAV 합성/로드는 디스크 IO 라 실패할 수 있다. 한 종류가 실패해도
+        // 앱(DI 그래프 생성)이 크래시하지 않도록 개별 방어하고, 실패한 소리만 조용히 빠진다.
+        // (play() 는 로드 완료된 샘플만 재생하므로 안전하다. isReady 로 준비 여부 확인 가능.)
         SoundType.entries.forEach { type ->
-            val file = synthesizeIfNeeded(cacheDir, type)
-            sampleIds[type] = soundPool.load(file.absolutePath, PRIORITY)
+            runCatching {
+                val file = synthesizeIfNeeded(cacheDir, type)
+                soundPool.load(file.absolutePath, PRIORITY)
+            }.onSuccess { sampleId ->
+                sampleIds[type] = sampleId
+            }.onFailure { e ->
+                Log.e(TAG, "사운드 초기화 실패: $type", e)
+            }
         }
     }
 
@@ -82,6 +92,7 @@ class SoundPoolSoundEngine @Inject constructor(
     }
 
     private companion object {
+        const val TAG = "SoundPoolSoundEngine"
         const val MAX_STREAMS = 4
         const val PRIORITY = 1
         const val NO_LOOP = 0

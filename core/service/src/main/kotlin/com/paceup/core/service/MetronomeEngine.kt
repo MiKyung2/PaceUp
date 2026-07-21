@@ -52,14 +52,27 @@ class MetronomeEngine @Inject constructor(
     private var tickerJob: Job? = null
     private val tapTimestamps = ArrayDeque<Long>()
 
+    /**
+     * 현재 audio focus 상실로 소리를 멈춘 상태인지. isPlaying 은 자동 재개를 위해 true 로
+     * 유지되므로, 이 플래그로 "재생 의도는 있으나 지금은 울리면 안 됨"을 구분한다.
+     * (전화 중 spm 을 바꿔도 소리가 되살아나지 않게 함.)
+     */
+    private var focusLost = false
+
     init {
         // AudioFocus 상실/회복 단일 처리: 전화 등으로 상실 시 소리만 멈추고,
         // 회복 시(사용자가 정지하지 않았다면) 자동 재개한다.
         audioFocusManager.events
             .onEach { event ->
                 when (event) {
-                    AudioFocusEvent.PAUSE -> if (_state.value.isPlaying) stopTicking()
-                    AudioFocusEvent.RESUME -> if (_state.value.isPlaying) startTicking()
+                    AudioFocusEvent.PAUSE -> {
+                        focusLost = true
+                        if (_state.value.isPlaying) stopTicking()
+                    }
+                    AudioFocusEvent.RESUME -> {
+                        focusLost = false
+                        if (_state.value.isPlaying) startTicking()
+                    }
                 }
             }
             .launchIn(scope)
@@ -67,6 +80,7 @@ class MetronomeEngine @Inject constructor(
 
     fun start() {
         if (_state.value.isPlaying) return
+        focusLost = false
         audioFocusManager.requestFocus() // 실패해도 신호음은 재생
         _state.update { it.copy(isPlaying = true) }
         startTicking()
@@ -87,7 +101,8 @@ class MetronomeEngine @Inject constructor(
         val clamped = spm.coerceIn(MetronomeState.MIN_SPM, MetronomeState.MAX_SPM)
         if (clamped == _state.value.spm) return
         _state.update { it.copy(spm = clamped) }
-        if (_state.value.isPlaying) startTicking() // 새 간격 즉시 반영
+        // 재생 중이라도 focus 상실 상태면 재개하지 않는다(통화 중 소리 부활 방지).
+        if (_state.value.isPlaying && !focusLost) startTicking() // 새 간격 즉시 반영
     }
 
     fun nudgeSpm(delta: Int) = setSpm(_state.value.spm + delta)

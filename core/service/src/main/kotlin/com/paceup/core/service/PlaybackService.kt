@@ -135,11 +135,22 @@ class PlaybackService : Service() {
     }
 
     private fun goForeground() {
-        startForeground(
-            NOTIFICATION_ID,
-            buildNotification(metronomeEngine.state.value, trainingEngine.state.value),
-        )
-        isForeground = true
+        // Android 12+ 는 백그라운드에서의 포그라운드 시작을 제약한다
+        // (ForegroundServiceStartNotAllowedException). 크래시 대신 알림만 갱신하고
+        // 재생 자체는 엔진이 이미 구동 중이므로 유지된다.
+        try {
+            startForeground(
+                NOTIFICATION_ID,
+                buildNotification(metronomeEngine.state.value, trainingEngine.state.value),
+            )
+            isForeground = true
+        } catch (e: Exception) {
+            android.util.Log.e(TAG, "포그라운드 시작 실패", e)
+            notificationManager.notify(
+                NOTIFICATION_ID,
+                buildNotification(metronomeEngine.state.value, trainingEngine.state.value),
+            )
+        }
     }
 
     private fun stopIfIdle() {
@@ -319,6 +330,7 @@ class PlaybackService : Service() {
     }
 
     companion object {
+        private const val TAG = "PlaybackService"
         private const val CHANNEL_ID = "playback"
         private const val NOTIFICATION_ID = 1001
 
